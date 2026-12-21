@@ -19,6 +19,48 @@ model and a consolidated appendix. The slides summarize the experiment and key f
 | [V3](REVIEW_PROMPT_V3.md) | Makes clear that Phase 4’s control categories are examples. Phase 8 lets models name security areas independently and leaves cross-model classification to the evaluator. |
 | [V4](REVIEW_PROMPT_V4.md) | Records supported concerns, including test gaps and hardening suggestions, with YAML front matter for type, severity, confidence, engineering value and effort. A second pass merges duplicates and groups related items while preserving separate decisions for maintainer triage. |
 
+### Validate a V4 review
+
+Run the [validator](scripts/validate_review.rb) from this repository with Ruby
+2.6 or newer. It uses the standard library and reads the review directory
+without running project code or making network requests.
+
+```sh
+ruby scripts/validate_review.rb /path/to/security-review
+ruby scripts/validate_review.rb --integrity-only /path/to/security-review
+ruby scripts/validate_review.rb --strict --json /path/to/security-review
+```
+
+The validator checks required artifacts, YAML fields, observation sections,
+register and reconciliation mappings, duplicates, group membership, related
+links, dependency cycles, indexes, and optional triage events. It recomputes
+counts from the canonical observations and reports two independent results.
+
+- **Structure** checks the V4 file layout, YAML schema, sections, and required
+  tables and links. An alternative filename still counts as a deviation.
+- **Integrity** compares the available records. The validator recognizes
+  numbered alternative indexes, consolidated group tables, aggregate
+  reconciliation reports and separate validation reports. Missing prerequisites
+  skip dependent checks. An incomplete integrity check cannot pass.
+
+By default both results must pass. Use `--integrity-only` to report structural
+deviations without failing on them. Exit code 0 means the selected checks
+passed, 1 indicates failure or incomplete checks, and 2 indicates a usage or
+directory error. Warnings also fail the run with `--strict`. JSON includes
+`structure` and `integrity` verdicts, skipped checks and computed counts.
+
+Use V4's register and reconciliation table layouts, inline relative Markdown
+links and one QA result per line (`pass`, `fail` or `unchecked`). In the
+observation index, use one column per field. For automatic comparison of
+summary totals, use two-column rows such as `| Groups | 2 |` and three-column
+rows such as `| Severity | high | 3 |`. Other summary layouts may need manual
+verification. Counts can be incomplete when a file fails YAML validation.
+
+Check the cited evidence, omitted
+concerns, rating judgments and whether the model actually performed the
+reported steps separately. Earlier prompt versions lack required V4 files.
+Run the validator tests with `ruby tests/validate_review_test.rb`.
+
 ## Results
 
 Claude Mythos 5.2 reported 15 findings. Its review took 12:56 of wall time,
