@@ -3,12 +3,16 @@
 How much of a security review by Claude Mythos 5.2 can a local model reproduce?
 Five local models reviewed the same version of [oMLX Gateway](https://github.com/st3fan/omlx-gateway/tree/f6c294edd19a0b85ccbaa9692250e8f61f2143e5)
 on a Mac Studio with an M5 Max and 128 GB of memory. All six reviews in the
-published comparison used [V1 of the review prompt](REVIEW_PROMPT.md).
+original comparison used [V1 of the review prompt](REVIEW_PROMPT.md).
 
-**[Comparison report (PDF)](output/pdf/omlx-gateway-review-comparison-2026-12-20.pdf)** · **[Slide deck (PDF)](output/pdf/omlx-gateway-review-slides-2026-12-20.pdf)**
+| Edition | Report | Slides |
+|---|---|---|
+| 2026-12-21 · Includes the five NemoChonk Nano 95B runs | [Comparison report (PDF)](output/pdf/omlx-gateway-review-comparison-2026-12-21.pdf) | [Slide deck (PDF)](output/pdf/omlx-gateway-review-slides-2026-12-21.pdf) |
+| 2026-12-20 · Original five-model comparison | [Comparison report (PDF)](output/pdf/omlx-gateway-review-comparison-2026-12-20.pdf) | [Slide deck (PDF)](output/pdf/omlx-gateway-review-slides-2026-12-20.pdf) |
 
-The report covers security areas on pages 3–4 and includes a profile for each
-model and a consolidated appendix. The slides summarize the experiment and key findings.
+Both reports cover security areas on pages 3–4 and include a profile for each
+model. The December 21 edition compares formal and recognition coverage across
+the five NemoChonk Nano 95B runs on report pages 16–17 and slides 14–16.
 
 ## Review prompt versions
 
