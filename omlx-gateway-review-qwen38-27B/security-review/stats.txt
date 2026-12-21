@@ -1,0 +1,1 @@
+MacStudio/Qwen3.8-27B-oQ4e-mtp · 49m 6s · 45.1 tok/s

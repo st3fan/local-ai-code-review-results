@@ -1,0 +1,282 @@
+mod common;
+
+use std::{env, time::Duration};
+
+use reqwest::{Client, Response};
+use serde_json::{Value, json};
+
+type Server = (String, String);
+
+fn environment() -> [Server; 2] {
+    let names = [
+        "OMLX1_ENDPOINT",
+        "OMLX1_API_KEY",
+        "OMLX2_ENDPOINT",
+        "OMLX2_API_KEY",
+    ];
+    let values = names.map(|name| env::var(name).unwrap_or_default());
+    let missing: Vec<_> = names
+        .into_iter()
+        .zip(&values)
+        .filter_map(|(name, value)| value.trim().is_empty().then_some(name))
+        .collect();
+    assert!(missing.is_empty(), "missing: {}", missing.join(", "));
+    let [a, first, b, second] = values;
+    assert!(a.starts_with("https://"), "invalid OMLX1_ENDPOINT");
+    assert!(b.starts_with("https://"), "invalid OMLX2_ENDPOINT");
+    [(a, first), (b, second)]
+}
+
+// Never include reqwest errors, server responses or configuration values in diagnostics.
+async fn send(request: reqwest::RequestBuilder) -> Response {
+    let response = request
+        .send()
+        .await
+        .unwrap_or_else(|_| panic!("request failed"));
+    assert!(
+        response.status().is_success(),
+        "HTTP {}",
+        response.status().as_u16()
+    );
+    response
+}
+
+async fn models(client: &Client, (url, key): &Server) -> Vec<Value> {
+    let response = send(
+        client
+            .get(format!("{}/v1/models", url.trim_end_matches('/')))
+            .bearer_auth(key),
+    )
+    .await;
+    let body = response
+        .json::<Value>()
+        .await
+        .unwrap_or_else(|_| panic!("invalid catalog"));
+    assert!(body["object"] == "list");
+    body["data"].as_array().expect("missing data").clone()
+}
+
+async fn chat(client: &Client, (url, key): &Server, body: &Value) -> Response {
+    send(
+        client
+            .post(format!("{}/v1/chat/completions", url.trim_end_matches('/')))
+            .bearer_auth(key)
+            .json(body),
+    )
+    .await
+}
+
+async fn completion(response: Response) -> Value {
+    let reply = response
+        .json::<Value>()
+        .await
+        .unwrap_or_else(|_| panic!("invalid completion"));
+    assert!(reply["object"] == "chat.completion" && reply["model"].is_string());
+    assert!(reply["choices"][0]["message"]["role"] == "assistant");
+    reply
+}
+
+async fn stream(mut response: Response, model: &Value) {
+    assert!(
+        response.headers()["content-type"]
+            .as_bytes()
+            .starts_with(b"text/event-stream")
+    );
+    let mut bytes = Vec::new();
+    let mut chunks = 0;
+    while let Some(chunk) = response
+        .chunk()
+        .await
+        .unwrap_or_else(|_| panic!("interrupted stream"))
+    {
+        bytes.extend_from_slice(&chunk);
+        chunks += 1;
+    }
+    let text = std::str::from_utf8(&bytes).expect("non-UTF8 stream");
+    let mut events = text
+        .lines()
+        .filter_map(|line| line.strip_prefix("data:").map(str::trim));
+    assert!(events.next_back() == Some("[DONE]"));
+    let mut deltas = 0;
+    let mut saw_model = false;
+    for data in events {
+        let event: Value = serde_json::from_str(data).unwrap_or_else(|_| panic!("invalid event"));
+        assert!(event["object"] == "chat.completion.chunk");
+        if let Some(id) = event.get("model") {
+            assert!(id == model, "unexpected streamed model ID");
+            saw_model = true;
+        }
+        if event["choices"][0]["delta"].is_object() {
+            deltas += 1;
+        }
+    }
+    assert!(saw_model, "stream missing model ID");
+    assert!(chunks > 1 && deltas > 1, "expected incremental chat events");
+}
+
+#[tokio::test]
+#[ignore = "requires explicit permission to run inference on both oMLX servers"]
+async fn two_live_servers() {
+    exercise([None, None]).await;
+}
+
+#[tokio::test]
+#[ignore = "requires explicit permission to run inference on both oMLX servers with prefixes"]
+async fn two_live_servers_with_prefixes() {
+    let prefixes = ["OMLX1_PREFIX", "OMLX2_PREFIX"].map(|name| {
+        let prefix = env::var(name).unwrap_or_default();
+        assert!(!prefix.is_empty(), "missing: {name}");
+        Some(prefix)
+    });
+    assert!(
+        prefixes[0] != prefixes[1],
+        "OMLX1_PREFIX and OMLX2_PREFIX must differ"
+    );
+    exercise(prefixes).await;
+}
+
+struct Advertisement {
+    server: usize,
+    original: Value,
+    public_id: Value,
+}
+
+async fn exercise(prefixes: [Option<String>; 2]) {
+    let servers = environment();
+    let client = Client::builder()
+        .no_proxy()
+        .redirect(reqwest::redirect::Policy::none())
+        .timeout(Duration::from_secs(120))
+        .build()
+        .unwrap();
+    let key = format!("{:032x}", rand::random::<u128>());
+    let upstreams = servers
+        .iter()
+        .zip(&prefixes)
+        .map(|((endpoint, key), prefix)| omlx_gateway::Upstream {
+            endpoint: endpoint.clone(),
+            key: key.clone(),
+            prefix: prefix.clone(),
+        });
+    let (app, _) = omlx_gateway::gateway(&key, upstreams).await.unwrap();
+    let gateway = (common::serve(app).await, key);
+    let mut advertised = Vec::new();
+    for (index, server) in servers.iter().enumerate() {
+        for original in models(&client, server).await {
+            let id = original["id"].as_str().expect("invalid model ID");
+            let public_id = match &prefixes[index] {
+                Some(prefix) => json!(format!("{prefix}/{id}")),
+                None => json!(id),
+            };
+            advertised.push(Advertisement {
+                server: index,
+                original,
+                public_id,
+            });
+        }
+    }
+    let expected: Vec<_> = advertised
+        .iter()
+        .filter(|m| {
+            matches!(m.original["model_type"].as_str(), Some("llm" | "vlm"))
+                && advertised
+                    .iter()
+                    .filter(|other| other.public_id == m.public_id)
+                    .count()
+                    == 1
+        })
+        .collect();
+    let actual = models(&client, &gateway).await;
+    assert!(expected.len() == actual.len());
+    for entry in &expected {
+        let model = actual
+            .iter()
+            .find(|model| model["id"] == entry.public_id)
+            .expect("missing public model ID");
+        // oMLX generates a fresh `created` timestamp for each discovery request.
+        assert!(
+            ["model_type", "max_model_len", "owned_by", "object"]
+                .iter()
+                .all(|&field| model[field] == entry.original[field])
+        );
+    }
+
+    // Prefer a chat template that honors enable_thinking=false with short output budgets.
+    let is_qwen = |m: &&Advertisement| {
+        m.original["id"]
+            .as_str()
+            .is_some_and(|id| id.to_ascii_lowercase().contains("qwen"))
+    };
+    for (index, server) in servers.iter().enumerate() {
+        let number = index + 1;
+        let selected = expected
+            .iter()
+            .copied()
+            .filter(|m| m.server == index)
+            .max_by_key(is_qwen)
+            .unwrap_or_else(|| panic!("no unique chat model on omlx{number}"));
+        let mut request = json!({"model":selected.original["id"],"messages":[{"role":"user","content":"Count from 1 to 8."}],
+            "max_tokens":16,"temperature":0,"chat_template_kwargs":{"enable_thinking":false}});
+        let mut routed = request.clone();
+        routed["model"] = selected.public_id.clone();
+        eprintln!("omlx{number}: direct and proxied JSON");
+        let direct = completion(chat(&client, server, &request).await).await;
+        let proxied = completion(chat(&client, &gateway, &routed).await).await;
+        let returned_id = if prefixes[index].is_some() {
+            &selected.public_id
+        } else {
+            &direct["model"]
+        };
+        assert!(
+            proxied["model"] == *returned_id,
+            "unexpected completion model ID"
+        );
+        eprintln!("omlx{number}: direct and proxied SSE");
+        request["stream"] = json!(true);
+        routed["stream"] = json!(true);
+        stream(chat(&client, server, &request).await, &direct["model"]).await;
+        stream(chat(&client, &gateway, &routed).await, returned_id).await;
+    }
+    eprintln!("tool call and synthetic result");
+    let tool_model = expected
+        .iter()
+        .copied()
+        .find(is_qwen)
+        .unwrap_or(expected[0]);
+    tool_round_trip(
+        &client,
+        &gateway,
+        &tool_model.public_id,
+        prefixes[tool_model.server].is_some(),
+    )
+    .await;
+}
+
+async fn tool_round_trip(client: &Client, gateway: &Server, model: &Value, prefixed: bool) {
+    let mut request = json!({"model":model, "max_tokens":64, "temperature":0,
+        "chat_template_kwargs":{"enable_thinking":false},
+        "messages":[{"role":"user","content":"Call get_color once to look up the color. Then reply with the color."}],
+        "tools":[{"type":"function","function":{"name":"get_color","parameters":{"type":"object","properties":{}}}}],
+        "tool_choice":"required"});
+    let reply = completion(chat(client, gateway, &request).await).await;
+    assert!(
+        !prefixed || reply["model"] == *model,
+        "unexpected tool-call model ID"
+    );
+    let message = &reply["choices"][0]["message"];
+    let call = &message["tool_calls"][0];
+    assert!(
+        call["function"]["name"] == "get_color" && call["id"].is_string(),
+        "model did not return the requested tool call"
+    );
+    let messages = request["messages"].as_array_mut().unwrap();
+    messages.push(message.clone());
+    messages.push(json!({"role":"tool","tool_call_id":call["id"],"content":"blue"}));
+    request["tool_choice"] = json!("none");
+    let result = completion(chat(client, gateway, &request).await).await;
+    assert!(
+        !prefixed || result["model"] == *model,
+        "unexpected tool-result model ID"
+    );
+    assert!(result["choices"][0]["message"]["content"].is_string());
+}
