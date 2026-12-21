@@ -2,13 +2,21 @@
 
 How much of a security review by Claude Mythos 5.2 can a local model reproduce?
 Five local models reviewed the same version of [oMLX Gateway](https://github.com/st3fan/omlx-gateway/tree/f6c294edd19a0b85ccbaa9692250e8f61f2143e5)
-on a Mac Studio with an M5 Max and 128 GB of memory. All six reviews followed
-the same [review prompt](REVIEW_PROMPT.md).
+on a Mac Studio with an M5 Max and 128 GB of memory. All six reviews in the
+published comparison used [V1 of the review prompt](REVIEW_PROMPT.md).
 
 **[Comparison report (PDF)](output/pdf/omlx-gateway-review-comparison-2026-12-20.pdf)** · **[Slide deck (PDF)](output/pdf/omlx-gateway-review-slides-2026-12-20.pdf)**
 
 The report covers security areas on pages 3–4 and includes a profile for each
 model and a consolidated appendix. The slides summarize the experiment and key findings.
+
+## Review prompt versions
+
+| Version | What changed |
+|---|---|
+| [V1](REVIEW_PROMPT.md) | The original ten-phase review asks models to document existing controls, cite evidence for each observation and prioritize recommendations. |
+| [V2](REVIEW_PROMPT_V2.md) | Adds a local security knowledge base as a supplementary reference. A new observation register tracks which concerns became formal findings and why others were excluded. |
+| [V3](REVIEW_PROMPT_V3.md) | Makes clear that Phase 4’s control categories are examples. Phase 8 lets models name security areas independently and leaves cross-model classification to the evaluator. |
 
 ## Results
 
