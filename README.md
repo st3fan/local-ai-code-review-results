@@ -17,6 +17,7 @@ model and a consolidated appendix. The slides summarize the experiment and key f
 | [V1](REVIEW_PROMPT.md) | The original ten-phase review asks models to document existing controls, cite evidence for each observation and prioritize recommendations. |
 | [V2](REVIEW_PROMPT_V2.md) | Adds a local security knowledge base as a supplementary reference. A new observation register tracks which concerns became formal findings and why others were excluded. |
 | [V3](REVIEW_PROMPT_V3.md) | Makes clear that Phase 4’s control categories are examples. Phase 8 lets models name security areas independently and leaves cross-model classification to the evaluator. |
+| [V4](REVIEW_PROMPT_V4.md) | Records supported concerns, including test gaps and hardening suggestions, with YAML front matter for type, severity, confidence, engineering value and effort. A second pass merges duplicates and groups related items while preserving separate decisions for maintainer triage. |
 
 ## Results
 
