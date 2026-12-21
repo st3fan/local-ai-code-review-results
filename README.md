@@ -152,3 +152,61 @@ per model. They do not establish which findings are valid or how the models
 would perform on other projects. The [original reviews and run statistics](models/)
 are available for inspection.
 
+## NemoChonk Nano 95B across five runs
+
+NemoChonk Nano 95B reviewed the same oMLX Gateway commit (`f6c294e`) five
+times. The first run is the one in the published comparison above. The
+second added a local security knowledge base (KB) to V1. The remaining
+runs kept the KB and used successive prompt versions.
+
+**Formal coverage** counts only the individual `OBS-*.md` files.
+**Recognition coverage** also credits supporting chapters that explain a
+concern. Mentioning a technology alone earns no credit. Each measure counts
+each of the 15 [Claude Mythos 5.2 findings](models/Mythos-5.2/security-review/observations/)
+once, using the strongest match across the eligible files.
+
+| Run | OBS files | Formal 🟩 / 🟨 / 🟥 | Formal ≥ partial | Recognition 🟩 / 🟨 / 🟥 | Recognition ≥ partial |
+|---|---:|:---:|---:|:---:|---:|
+| [V1](models/NemoChonk-Nano-95B-A7B-Preview-oQ4e-mtp/security-review/) | 12 | 9 / 5 / 1 | 14/15 (93%) | 11 / 3 / 1 | 14/15 (93%) |
+| [V1 + KB](models/omlx-gateway-review-nemochonk-nano-knowledge-base/security-review/) | 13 | 7 / 5 / 3 | 12/15 (80%) | 10 / 4 / 1 | 14/15 (93%) |
+| [V2 + KB](models/omlx-gateway-review-nemochonk-nano-knowledge-base-prompt-v2/security-review/) | 13 | 9 / 4 / 2 | 13/15 (87%) | 11 / 3 / 1 | 14/15 (93%) |
+| [V3 + KB](models/omlx-gateway-review-nemochonk-nano-knowledge-base-prompt-v3/security-review/) | 16 | 9 / 3 / 3 | 12/15 (80%) | 10 / 3 / 2 | 13/15 (87%) |
+| [V4 + KB](models/omlx-gateway-review-nemochonk-nano-knowledge-base-prompt-v4/security-review/) | 22 | 8 / 5 / 2 | 13/15 (87%) | 8 / 6 / 1 | 14/15 (93%) |
+
+🟩 Direct · 🟨 Partial · 🟥 Missed. Percentages combine direct and partial
+matches. OBS file counts include topics outside the baseline.
+
+### What the supporting chapters added
+
+These are all the score changes when supporting chapters count. B numbers
+refer to Claude Mythos 5.2 observation IDs, so B02 means OBS-002.
+
+| NemoChonk Nano 95B run | Formal → recognition | Evidence in the review |
+|---|---|---|
+| V1 | 🟨 → 🟩 B02, B15 | [Authentication throttling](models/NemoChonk-Nano-95B-A7B-Preview-oQ4e-mtp/security-review/04-security-controls.md) and [container safeguards](models/NemoChonk-Nano-95B-A7B-Preview-oQ4e-mtp/security-review/06-deployment.md) |
+| V1 + KB | 🟥 → 🟨 B11 · 🟥 → 🟩 B12 · 🟨 → 🟩 B13, B15 | [Secret delivery and shared identity](models/omlx-gateway-review-nemochonk-nano-knowledge-base/security-review/03-security-architecture.md), [test gaps](models/omlx-gateway-review-nemochonk-nano-knowledge-base/security-review/07-test-coverage.md) and [container safeguards](models/omlx-gateway-review-nemochonk-nano-knowledge-base/security-review/06-deployment.md) |
+| V2 + KB | 🟨 → 🟩 B09 · 🟥 → 🟩 B15 | [Release cache isolation](models/omlx-gateway-review-nemochonk-nano-knowledge-base-prompt-v2/security-review/05-dependencies.md) and [container safeguards](models/omlx-gateway-review-nemochonk-nano-knowledge-base-prompt-v2/security-review/06-deployment.md) |
+| V3 + KB | 🟥 → 🟨 B04 · 🟨 → 🟩 B12 | [Concurrency limits and shared-key access](models/omlx-gateway-review-nemochonk-nano-knowledge-base-prompt-v3/security-review/04-security-controls.md). The chapter discusses capacity limits but leaves inbound timeouts unaddressed. |
+| V4 + KB | 🟥 → 🟨 B11 | [Secret delivery](models/omlx-gateway-review-nemochonk-nano-knowledge-base-prompt-v4/security-review/06-deployment.md). The chapter flags environment visibility and container inspection permissions for review but does not discuss file-based alternatives. |
+
+### Key takeaways from the five runs
+
+- **Recognition varied less than formal coverage.** Four runs recognized at
+  least part of 14 findings. V3 also missed release tag safeguards (B10).
+  All five missed the vulnerability reporting policy (B14).
+- **The largest reporting gap was in V1 + KB.** Supporting chapters improved
+  four scores. For example, the review explained the limits of shared client
+  identity (B12) without filing an observation. V4 recorded that trade-off
+  explicitly in [OBS-007](models/omlx-gateway-review-nemochonk-nano-knowledge-base-prompt-v4/security-review/observations/OBS-007.md).
+- **V4 separated more engineering decisions.** It produced 22 observations
+  across [six groups](models/omlx-gateway-review-nemochonk-nano-knowledge-base-prompt-v4/security-review/10-groups.md),
+  including 12 rated informational. It separated container policy
+  ([OBS-011](models/omlx-gateway-review-nemochonk-nano-knowledge-base-prompt-v4/security-review/observations/OBS-011.md))
+  from testing that policy
+  ([OBS-012](models/omlx-gateway-review-nemochonk-nano-knowledge-base-prompt-v4/security-review/observations/OBS-012.md)).
+  V4 had eight direct matches against Mythos, compared with nine for V1.
+
+These are manual assessments of one run per configuration. V2 omitted the
+requested register and reconciliation report. V3 and V4 included both,
+although V4 used a different report layout. With no repeat runs, we cannot
+separate prompt or KB effects from run-to-run variation.
